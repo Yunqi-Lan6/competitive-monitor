@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>竞品动态追踪与智能对标分析系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="header">
+        <h1>📊 竞品动态追踪与智能对标分析系统</h1>
+        <p>基于 AI 的竞品舆情监控 · 自动采集 · 情感分析 · 对标报告</p>
+    </div>
+
+    <div class="nav">
+        <button class="active" onclick="showTab('dashboard')">📋 监控看板</button>
+        <button onclick="showTab('compare')">📈 对标分析</button>
+        <button onclick="showTab('search')">🔍 语义检索</button>
+    </div>
+
+    <div class="main">
+        <!-- 看板 -->
+        <div id="tab-dashboard">
+            <div class="stats">
+                <div class="stat-card"><div class="num" id="total-count">--</div><div class="label">采集文章</div></div>
+                <div class="stat-card"><div class="num sentiment-positive" id="positive-count">--</div><div class="label">正面舆情</div></div>
+                <div class="stat-card"><div class="num sentiment-neutral" id="neutral-count">--</div><div class="label">中性舆情</div></div>
+                <div class="stat-card"><div class="num sentiment-negative" id="negative-count">--</div><div class="label">负面舆情</div></div>
+            </div>
+            <div style="text-align:right; margin-bottom:12px">
+                <button class="btn" onclick="refreshData()">🔄 刷新数据</button>
+                <button class="btn" onclick="generateBrief()" style="margin-left:8px">📝 生成今日简报</button>
+            </div>
+            <div id="dashboard-content"><div class="empty"><div class="icon">📭</div>点击「刷新数据」开始</div></div>
+            <div id="brief-content"></div>
+        </div>
+
+        <!-- 对标分析 -->
+        <div id="tab-compare" style="display:none">
+            <div style="text-align:right; margin-bottom:12px">
+                <button class="btn" onclick="generateCompare()">📊 生成对标报告</button>
+            </div>
+            <div id="compare-content"><div class="empty"><div class="icon">📊</div>点击「生成对标报告」查看</div></div>
+        </div>
+
+        <!-- 语义检索 -->
+        <div id="tab-search" style="display:none">
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="输入关键词搜索，例如：AI功能、融资、新产品发布..." onkeydown="if(event.key==='Enter')doSearch()">
+                <button class="btn" onclick="doSearch()">搜索</button>
+            </div>
+            <div id="search-results"><div class="empty"><div class="icon">🔍</div>输入关键词开始搜索</div></div>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://127.0.0.1:8000';
+
+        function showTab(name) {
+            ['dashboard', 'compare', 'search'].forEach(t => {
+                document.getElementById('tab-' + t).style.display = t === name ? 'block' : 'none';
+            });
+            document.querySelectorAll('.nav button').forEach((b, i) => {
+                b.classList.toggle('active', ['dashboard','compare','search'].indexOf(name) === i);
+            });
+        }
+
+        async function refreshData() {
+            const div = document.getElementById('dashboard-content');
+            div.innerHTML = '<div class="loading">⏳ 正在采集和分析数据...</div>';
+            try {
+                await fetch(API + '/api/monitor/collect', { method: 'POST' });
+                const resp = await fetch(API + '/api/monitor/analyze');
+                const data = await resp.json();
+                const results = data.results || [];
+                document.getElementById('total-count').textContent = results.length;
+                document.getElementById('positive-count').textContent = results.filter(r => r.sentiment === 'positive').length;
+                document.getElementById('neutral-count').textContent = results.filter(r => r.sentiment === 'neutral').length;
+                document.getElementById('negative-count').textContent = results.filter(r => r.sentiment === 'negative').length;
+                div.innerHTML = results.map(item => {
+                    const emoji = { positive: '🟢', negative: '🔴', neutral: '🟡' }[item.sentiment] || '⚪';
+                    return `<div class="card">
+                        <h3>${emoji} [${item.source}] ${item.title}</h3>
+                        <p style="margin:8px 0;font-size:14px"><strong>情感：</strong><span class="sentiment-${item.sentiment}">${item.sentiment || '未知'}</span> (置信度: ${((item.confidence||0)*100).toFixed(0)}%)</p>
+                        <p style="margin:8px 0;font-size:14px"><strong>关键词：</strong>${(item.keywords||[]).map(k => '<span class="tag">'+k+'</span>').join(' ')}</p>
+                        <p style="font-size:14px;color:#666">${item.summary || item.content || ''}</p>
+                    </div>`;
+                }).join('');
+            } catch (e) {
+                div.innerHTML = '<div class="card"><p style="color:red">❌ 后端未启动，请先运行后端服务</p></div>';
+            }
+        }
+
+        async function generateBrief() {
+            const div = document.getElementById('brief-content');
+            try {
+                const resp = await fetch(API + '/api/report/daily');
+                const data = await resp.json();
+                div.innerHTML = '<div class="card"><h3>📝 今日情报简报</h3><div style="white-space:pre-wrap;font-size:14px;line-height:1.8">' + data.brief + '</div></div>';
+            } catch (e) {
+                div.innerHTML = '<div class="card"><p style="color:red">❌ 生成失败</p></div>';
+            }
+        }
+
+        async function generateCompare() {
+            const div = document.getElementById('compare-content');
+            div.innerHTML = '<div class="loading">⏳ 正在生成对标分析报告...</div>';
+            try {
+                const resp = await fetch(API + '/api/report/comparison');
+                const data = await resp.json();
+                div.innerHTML = '<div class="card"><h3>📈 竞品对标分析报告</h3><div style="white-space:pre-wrap;font-size:14px;line-height:1.8">' + (data.report || '暂无') + '</div></div>';
+            } catch (e) {
+                div.innerHTML = '<div class="card"><p style="color:red">❌ 后端未启动</p></div>';
+            }
+        }
+
+        async function doSearch() {
+            const q = document.getElementById('search-input').value;
+            if (!q) return;
+            const div = document.getElementById('search-results');
+            div.innerHTML = '<div class="loading">⏳ 搜索中...</div>';
+            try {
+                const resp = await fetch(API + '/api/report/search?q=' + encodeURIComponent(q));
+                const data = await resp.json();
+                div.innerHTML = (data.results || []).map((r, i) => '<div class="card"><h3>结果 ' + (i+1) + '</h3><p style="font-size:14px;line-height:1.8">' + r + '</p></div>').join('') || '<div class="empty"><div class="icon">🔍</div>无结果</div>';
+            } catch (e) {
+                div.innerHTML = '<div class="card"><p style="color:red">❌ 后端未启动</p></div>';
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+*.db
+data/
+*.zip
+*.rar
+.DS_Store
